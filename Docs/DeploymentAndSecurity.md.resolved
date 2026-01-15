@@ -1,0 +1,26 @@
+# Deployment, Security & Operations
+
+## 1. Deployment Architecture
+
+### Current (Local Dev)
+-   **Backend:** `php artisan serve` (Port 8000).
+-   **Frontend:** `npm run dev` (Port 5173).
+-   **DB:** Local MySQL.
+-   **Resolution:** Hosts file mapping (`127.0.0.1 alpha.localhost`).
+
+### Target (Production)
+-   **Orchestration:** Docker Compose / Kubernetes.
+-   **Gateway:** Nginx (Reverse Proxy).
+-   **App:** PHP-FPM 8.2 Container.
+-   **Data:** Managed MySQL 8 (RDS).
+-   **Assets:** CDN / Nginx Static Serve.
+
+## 2. Security Design
+-   **Isolation:** Physical Database Separation (Highest level of tenant isolation).
+-   **Auth:** Hashed Tokens, Multi-Guard (Prevent context switching attacks).
+-   **Encryption:** HTTPS (TLS 1.2+), Bcrypt for passwords.
+
+## 3. Assumptions & Risks
+-   **Assumption:** Infrastructure supports dynamic database creation.
+-   **Risk:** Migration time increases with tenant count (Mitigation: Parallel execution).
+-   **Constraint:** Cross-tenant analytics requires separate data warehousing.

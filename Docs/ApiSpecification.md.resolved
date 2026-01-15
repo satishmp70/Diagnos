@@ -1,0 +1,32 @@
+# API Design Specification
+
+## Super Admin Context (Central)
+**Base URL:** `http://localhost:8000/api/super`
+
+### Auth
+-   **POST /login**
+    -   Body: `{email, password}`
+    -   Response: `{token, user}`
+
+### Tenants
+-   **POST /tenants**
+    -   Auth: Bearer Token
+    -   Body: `{id: "alpha", domain: "alpha.com", email: "admin@alpha.com"}`
+    -   Response: `201 Created`
+
+## Tenant Context
+**Base URL:** `http://{tenant}.localhost:8000/api`
+
+### Bootstrapping
+-   **GET /boot**
+    -   Auth: Public
+    -   Response: `{type: 'tenant', teacher_id, app_name}`
+
+### Auth
+-   **POST /auth/login**
+    -   Body: `{email, password}`
+    -   Response: `{token, user}`
+
+### Resources
+-   **GET /tests** (List tests)
+-   **POST /admin/tests** (Create test - Admin only)

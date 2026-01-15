@@ -1,0 +1,206 @@
+# System Designs - PlantUML
+
+## 1. System Architecture Diagram
+
+```plantuml
+@startuml
+!theme plain
+package "User Layer" {
+  [User Browser] as Client
+}
+
+node "Infrastructure" {
+  [Load Balancer / Nginx] as LB
+  
+  package "Backend Infrastructure" {
+    [Laravel API] as API
+    [Redis Queue] as Queue
+    [Queue Worker] as Worker
+  }
+}
+
+database "Data Layer" {
+  database "Central DB" as CDB
+  database "Tenant A DB" as TDB1
+  database "Tenant B DB" as TDB2
+}
+
+Client --> LB : HTTPS / JSON
+LB --> API : Domain Resolution
+
+API --> CDB : Super Admin Ops
+API --> TDB1 : Tenant Ops (Alpha)
+API --> TDB2 : Tenant Ops (Beta)
+
+API --> Queue : Async Tasks
+Queue --> Worker
+Worker --> TDB1 : Provisioning
+@enduml
+```
+
+## 2. Sequence: Tenant Creation
+
+```plantuml
+@startuml
+actor "Super Admin" as SA
+participant "Central API" as API
+database "Central DB" as CDB
+queue "Job Queue" as Job
+database "New Tenant DB" as TDB
+
+SA -> API : POST /api/super/tenants\n{id: "beta", domain: "beta.app.com"}
+activate API
+
+API -> CDB : Insert Tenant "beta"
+API -> CDB : Insert Domain "beta.app.com"
+API -> Job : Dispatch CreateDatabase
+API --> SA : 201 Created (Pending)
+deactivate API
+
+Job -> TDB : Create Database "tenant_beta"
+activate Job
+TDB --> Job : OK
+
+Job -> TDB : Run Migrations\n(Users, Tests table)
+Job -> TDB : Seed "admin@beta.com"
+deactivate Job
+@enduml
+```
+
+## 3. Sequence: Tenant Authentication
+
+```plantuml
+@startuml
+actor "User" as User
+participant "Frontend (SPA)" as FE
+participant "Tenant API" as API
+database "Tenant DB" as TDB
+
+User -> FE : Visit beta.app.com
+activate FE
+
+FE -> API : GET /api/boot
+activate API
+API -> TDB : Resolve Tenant by Domain
+API --> FE : {type: 'tenant', name: 'Beta Labs'}
+deactivate API
+
+FE -> User : Show Tenant Login Form
+User -> FE : Submit Credentials
+FE -> API : POST /api/auth/login
+activate API
+API -> TDB : Validate User
+API --> FE : Token "xb9..."
+deactivate API
+
+FE -> User : Show Dashboard
+deactivate FE
+@enduml
+```
+
+## 4. Activity: Booking Workflow
+
+```plantuml
+@startuml
+start
+:User Logs In;
+:Browse Tests;
+:Select Test;
+:Choose Date/Time;
+
+if (Slot Available?) then (no)
+  :Show Error / Suggest Time;
+  stop
+else (yes)
+  :Create Booking (Pending);
+endif
+
+:Process Payment;
+
+if (Payment Succeeded?) then (yes)
+  :Update Booking to Confirmed;
+  :Send Confirmation Email;
+else (no)
+  :Update Booking to Failed;
+  :Ask to Retry;
+  stop
+endif
+
+stop
+@enduml
+```
+
+## 5. ER Diagram (Database Schema)
+
+```plantuml
+@startuml
+' hide the spot
+hide circle
+
+' avoid problems with angled crows feet
+skinparam linetype ortho
+
+package "Central Database" {
+  entity "tenants" {
+    *id : VARCHAR (PK)
+    --
+    data : JSON
+    created_at : TIMESTAMP
+  }
+
+  entity "domains" {
+    *id : INT (PK)
+    --
+    *domain : VARCHAR (Unique)
+    tenant_id : VARCHAR (FK)
+  }
+
+  entity "central_users" {
+    *id : INT (PK)
+    --
+    email : VARCHAR
+    password : VARCHAR
+  }
+}
+
+package "Tenant Database" {
+  entity "users" {
+    *id : INT (PK)
+    --
+    name : VARCHAR
+    email : VARCHAR
+    role : VARCHAR
+  }
+
+  entity "tests" {
+    *id : INT (PK)
+    --
+    name : VARCHAR
+    code : VARCHAR
+    base_price : DECIMAL
+  }
+
+  entity "bookings" {
+    *id : INT (PK)
+    --
+    user_id : INT (FK)
+    test_id : INT (FK)
+    scheduled_at : DATETIME
+    status : VARCHAR
+  }
+
+  entity "payments" {
+    *id : INT (PK)
+    --
+    booking_id : INT (FK)
+    amount : DECIMAL
+    status : VARCHAR
+  }
+}
+
+tenants ||..|{ domains
+users ||..|{ bookings
+tests ||..|{ bookings
+bookings ||..|| payments
+@enduml
+```

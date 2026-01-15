@@ -1,0 +1,63 @@
+# High-Level Design (HLD) - SaaS Diagnostic Lab Platform
+
+## 1. Executive Technical Summary
+**Project:** SaaS Franchise Multi-Tenant Platform
+**Objective:** Scalable SaaS for diagnostic lab franchises with strict data isolation.
+**Key Pattern:** Multi-Tenant Monolith (Database-per-Tenant) + SPA (Vue.js).
+
+**Core Decisions:**
+-   **Isolation:** `stancl/tenancy` for physical database separation.
+-   **Frontend:** Single Vue.js codebase with "Domain Bootstrapping" for context awareness.
+-   **Security:** Multi-guard `Sanctum` auth (`central` vs [tenant](file:///d:/DIAGNOSTICS/backend/tests/Feature/CentralApiTest.php#34-66) guards).
+
+## 2. System Architecture
+### System Context
+-   **Super Admin Portal:** Manage tenants.
+-   **Tenant Admin Portal:** Manage lab operations.
+-   **Patient Portal:** Book tests.
+
+### Architecture Diagram
+```plantuml
+@startuml
+!theme plain
+package "User Layer" {
+  [User Browser] as Client
+}
+
+node "Infrastructure" {
+  [Load Balancer / Nginx] as LB
+  
+  package "Backend Infrastructure" {
+    [Laravel API] as API
+    [Redis Queue] as Queue
+    [Queue Worker] as Worker
+  }
+}
+
+database "Data Layer" {
+  database "Central DB" as CDB
+  database "Tenant A DB" as TDB1
+  database "Tenant B DB" as TDB2
+}
+
+Client --> LB : HTTPS / JSON
+LB --> API : Domain Resolution
+
+API --> CDB : Super Admin Ops
+API --> TDB1 : Tenant Ops (Alpha)
+API --> TDB2 : Tenant Ops (Beta)
+
+API --> Queue : Async Tasks
+Queue --> Worker
+Worker --> TDB1 : Provisioning
+@enduml
+```
+
+## 3. Logical Architecture
+**Contexts:**
+1.  **Central:** `saas.com` -> `saas_central` DB.
+2.  **Tenant:** `*.saas.com` -> `tenant_X` DB.
+
+**Scalability:**
+-   Stateless API (Horizontal scaling).
+-   Tenant Sharding (Database per tenant).

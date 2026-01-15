@@ -1,0 +1,65 @@
+# Low-Level Design (LLD) - SaaS Diagnostic Lab Platform
+
+## 1. Core Modules
+
+### 1.1 Tenancy Middleware
+-   **Class:** `InitializeTenancyByDomain`
+-   **Logic:** Intercept request -> Extract Host -> Lookup Tenant -> Switch DB Connection.
+
+### 1.2 Authentication
+-   **Central Guard:** [CentralUser](file:///d:/DIAGNOSTICS/backend/app/Models/CentralUser.php#10-27) model, table `central_users`.
+-   **Tenant Guard:** [User](file:///d:/DIAGNOSTICS/backend/app/Models/User.php#11-46) model, table `users`.
+-   **Mechanism:** Laravel Sanctum (Bearer Token).
+
+### 1.3 Tenant Provisioning Service
+**Transactional Flow:**
+1.  Insert `tenants` record (Central DB).
+2.  Insert `domains` record (Central DB).
+3.  Dispatch `CreateDatabase` (Job).
+4.  Dispatch `MigrateDatabase` (Job).
+5.  Dispatch `SeedDatabase` (Job).
+
+## 2. Sequence Diagrams
+
+### Tenant Creation
+```plantuml
+@startuml
+actor "Super Admin" as SA
+participant "Central API" as API
+database "Central DB" as CDB
+queue "Job Queue" as Job
+database "New Tenant DB" as TDB
+
+SA -> API : POST /tenants
+activate API
+API -> Job : Dispatch Creation
+API --> SA : 201 Created
+deactivate API
+
+Job -> TDB : Create DB & Migrate
+activate Job
+deactivate Job
+@enduml
+```
+
+### Tenant Login
+```plantuml
+@startuml
+actor "User" as User
+participant "Frontend (SPA)" as FE
+participant "Tenant API" as API
+
+User -> FE : Visit subdomain
+activate FE
+FE -> API : GET /boot
+API --> FE : {type: 'tenant'}
+FE -> API : POST /login
+API --> FE : {token}
+deactivate FE
+@enduml
+```
+
+## 3. Testing Strategy
+-   **Unit:** Models & Helpers.
+-   **Feature:** [CentralApiTest](file:///d:/DIAGNOSTICS/backend/tests/Feature/CentralApiTest.php#10-67) (Tenant creation), `TenantApiTest` (Isolation).
+-   **Frontend:** Component & Store tests.
